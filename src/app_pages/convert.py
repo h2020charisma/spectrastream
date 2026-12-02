@@ -32,7 +32,7 @@ from spectrastream.cwa import (
     export_x_files,
     x_calibration_model,
 )
-from spectrastream.ingest import IngestError, load_spectrum
+from spectrastream.ingest import SUPPORTED_FORMATS, IngestError, load_spectrum
 from spectrastream.nexus import missing_minimum, nexus_filename, spectrum_to_nexus
 from spectrastream.preprocess import (
     BASELINE_METHODS,
@@ -46,11 +46,31 @@ from ui.state import get_state
 
 state = get_state()
 
+_FORMATS = ", ".join(f".{f}" for f in SUPPORTED_FORMATS)
+
+_UPLOAD_KEY = "target_file"
+
+
+def _on_upload_change() -> None:
+    """Record a user-initiated removal of the file.
+
+    Streamlit resets the uploader when the user navigates away and back, and
+    a reset looks exactly like a removal by value alone. The callback runs on
+    user interaction only, so this flag is what tells the two apart: a real
+    removal must clear the spectrum, a page switch must not.
+    """
+    session = get_state()
+    if not st.session_state[_UPLOAD_KEY]:
+        session.uploaded_cleared = True
+
+
 upload_row = st.columns([2, 1])
 uploaded = upload_row[0].file_uploader(
     "Spectrum file",
     accept_multiple_files=False,
-    help="Any format ramanchada2 can read: .spc, .txt, .csv, .wdf, .cha and more.",
+    key=_UPLOAD_KEY,
+    on_change=_on_upload_change,
+    help=f"Any format ramanchada2 can read: {_FORMATS}.",
 )
 
 # Asked here, not further down: nothing in a bare data file says whether its x
@@ -68,12 +88,17 @@ state.acquisition.units = upload_row[1].selectbox(
 )
 
 if uploaded is None:
-    # Removing the file removes the spectrum: leaving the old one on screen
-    # would show a plot and offer downloads for a file no longer chosen.
-    state.target = None
-    state.guessed_fields = set()
-    state.guessed_laser_wl_nm = None
+    # Blank means one of two things: the user removed the file (which fires
+    # the callback above), or they navigated away and Streamlit reset the
+    # widget. Only the first asks us to forget the spectrum -- discarding it
+    # on a page switch turned a visit to Derive calibration into lost work.
+    if state.uploaded_cleared:
+        state.target = None
+        state.guessed_fields = set()
+        state.guessed_laser_wl_nm = None
+        state.uploaded_cleared = False
 else:
+    state.uploaded_cleared = False
     payload = uploaded.getvalue()
     already = state.target
     if already is None or files_changed([payload], [already]):
@@ -97,24 +122,46 @@ else:
             state.guessed_laser_wl_nm = guessed_wl
 
 st.info(
-    "**Drop in a spectrum and you are done.** Any format ramanchada2 reads "
-    "becomes a NeXus file. Everything below the download is optional — a "
-    "profile, a calibration, preprocessing — and each one only makes the "
-    "record richer.",
+    "**A spectrum file is sufficient to export NeXus.** Any format "
+    "ramanchada2 reads becomes a NeXus record. Every input below — "
+    "instrument profile, calibration, preprocessing, measurement detail — "
+    "is optional and enriches the record.",
     icon=":material/bolt:",
 )
+
+# A fit on the Derive page is only usable here once it has been saved to the
+# optical path. Visitors who derived one and switched pages hit exactly this
+# dead end — an empty picker and no calibrated export — so name it and the way
+# out the moment they arrive, before the waiting-for-a-file stop.
+if state.draft.fitted is not None and not state.draft.saved:
+    st.warning(
+        "A calibration derived on the **Derive calibration** page is not "
+        "yet saved. This page applies only calibrations saved to an optical "
+        "path: complete the **Save to optical path** form there, then "
+        "select the calibration here.",
+        icon=":material/save:",
+    )
 
 target = state.target
 
 if target is None:
     st.caption(
-        "Waiting for a file. Beyond it you need only the x axis units and the "
-        "laser wavelength."
+        f"Waiting for a file. Accepted formats: {_FORMATS}. "
+        "Apart from the file, only the x-axis units and the laser "
+        "wavelength are required."
     )
     st.stop()
 
 
 # --- what was loaded -------------------------------------------------------
+
+if uploaded is None:
+    # The uploader resets on navigation; say what is on screen so a retained
+    # spectrum is never mistaken for a stale artifact of the last visit.
+    st.caption(
+        f"Showing **{target.filename}**, loaded earlier in this session. "
+        "Upload a file to replace it."
+    )
 
 low, high = target.x_range
 meta_cols = st.columns(4)
@@ -134,8 +181,8 @@ if not state.target_steps:
 
 with st.expander("Preprocess this spectrum", icon=":material/tune:"):
     st.caption(
-        "Optional, and applied before calibration and export. Cropping and "
-        "baseline removal are the usual ones."
+        "Optional; applied before calibration and export. Cropping and "
+        "baseline removal are the most common."
     )
     for index, step in enumerate(state.target_steps):
         step.enabled = st.checkbox(
@@ -199,8 +246,8 @@ profile = state.active_profile
 
 if not profiles:
     st.caption(
-        "No instrument profiles yet. The export below works without one — "
-        "add one on the Instruments page to enrich it."
+        "No instrument profiles are defined. Export works without one; add "
+        "a profile on the Instruments page to include instrument metadata."
     )
 
 # Which configuration of that instrument. The wavelength and the calibration
@@ -224,8 +271,8 @@ if profile is not None and len(profile.optical_paths) > 1:
     state.set_active_optical_path(chosen_path)
 elif profile is not None and not profile.optical_paths:
     st.caption(
-        f"**{profile.name}** has no optical path recorded yet — add one on the "
-        "Instruments page to carry its wavelength and optics."
+        f"**{profile.name}** has no optical path recorded. Add one on the "
+        "Instruments page to record its wavelength and optics."
     )
 
 optical_path = state.active_optical_path
@@ -254,9 +301,9 @@ if optical_path is not None and optical_path.calibrations:
         apply_calibration = True
 elif optical_path is not None:
     st.caption(
-        f"Optical path {optical_path.op_id} has no calibration yet — derive "
-        "one on the Derive calibration page, or export with an uncorrected "
-        "axis."
+        f"Optical path {optical_path.op_id} has no saved calibration. "
+        "Derive one on the Derive calibration page, or export with an "
+        "uncorrected axis."
     )
 else:
     st.caption(
@@ -269,7 +316,7 @@ if apply_calibration and calibration_record is not None:
         st.error(
             "This calibration was derived on a Raman-shift or wavelength "
             "axis; applying it to a detector-pixel axis has no established "
-            "conversion. Exporting uncalibrated instead.",
+            "conversion. The spectrum will be exported uncalibrated.",
             icon=":material/error:",
         )
         calibration_record = None
@@ -279,9 +326,10 @@ if apply_calibration and calibration_record is not None:
         st.error(
             f"“{calibration_record.label}” was derived at "
             f"{calibration_record.laser_wl_nm:g} nm, but "
-            f"{optical_path.op_id} is now recorded at "
-            f"{optical_path.laser_wl_nm:g} nm. Exporting uncalibrated "
-            "instead — re-derive a calibration for this wavelength.",
+            f"{optical_path.op_id} now records "
+            f"{optical_path.laser_wl_nm:g} nm. The spectrum will be "
+            "exported uncalibrated; re-derive the calibration for the "
+            "current wavelength.",
             icon=":material/error:",
         )
         calibration_record = None
@@ -299,8 +347,8 @@ if apply_calibration and calibration_record is not None:
             calibrated = None
             calibration_record = None
             st.error(
-                f"Could not apply this calibration: {err}. Exporting the "
-                "uncalibrated spectrum instead.",
+                f"Could not apply this calibration: {err}. The spectrum "
+                "will be exported uncalibrated.",
                 icon=":material/warning:",
             )
 
@@ -349,19 +397,20 @@ else:
 
 st.subheader("Measurement")
 st.caption(
-    "Two of these are not optional: the units say whether the numbers are "
-    "Raman shifts or wavelengths, and the excitation wavelength is what lets "
-    "anyone convert between them or compare your record with another. The "
-    "rest follow the CHARISMA/VAMAS reporting template — fill in what you know."
+    "Two values are mandatory: the x-axis units, which determine whether "
+    "the axis holds Raman shifts or wavelengths, and the excitation "
+    "wavelength, required to convert between them and to compare records. "
+    "The remaining fields follow the CHARISMA/VAMAS reporting template; "
+    "complete those available."
 )
 
 acq = state.acquisition
 
 if state.guessed_fields:
     st.caption(
-        ":material/auto_awesome: Prefilled from the file's own header: "
+        ":material/auto_awesome: Prefilled from the file header: "
         f"{', '.join(sorted(f.replace('_', ' ') for f in state.guessed_fields))}. "
-        "Check and correct anything that looks wrong — headers go stale."
+        "Review these values; header metadata can be outdated."
     )
 
 core = st.columns(3)
@@ -497,7 +546,7 @@ buttons.download_button(
 if calibrated is None:
     if nexus_bytes is not None:
         st.success(
-            "Ready — a valid, shareable NeXus record, with no calibration needed.",
+            "Ready — a valid, shareable NeXus record, without calibration.",
             icon=":material/check_circle:",
         )
 else:
@@ -518,10 +567,10 @@ else:
         bounds = cm1_bounds(working_spectrum, axis_units, effective_wl)
         if bounds is None:
             st.info(
-                "The calibration curve file needs a Raman-shift range to "
-                "sample, and this spectrum's axis cannot be converted to "
-                "one (detector pixels, or nm with no excitation "
-                "wavelength) — not offered here.",
+                "The calibration curve file requires a Raman-shift range to "
+                "sample; this spectrum's axis cannot be converted to one "
+                "(detector pixels, or nm without an excitation wavelength). "
+                "This download is not offered.",
                 icon=":material/block:",
             )
         else:
@@ -567,6 +616,6 @@ with st.expander("Metadata read from the file", icon=":material/description:"):
         st.json(target.source_metadata, expanded=False)
     else:
         st.caption(
-            "This format carried no metadata. That is fine — the export works "
-            "regardless; a profile is the way to add it."
+            "This format carried no metadata. The export is unaffected; "
+            "instrument metadata can be supplied through a profile."
         )

@@ -1,5 +1,6 @@
 import streamlit as st
 
+from spectrastream.ingest import SUPPORTED_FORMATS
 from ui.state import get_state
 
 state = get_state()
@@ -14,55 +15,73 @@ st.markdown(
     shareable record.
     """
 )
+st.caption(
+    "Accepted spectrum formats: " + ", ".join(f".{f}" for f in SUPPORTED_FORMATS) + "."
+)
+st.markdown(
+    "New users should consult the [User guide]"
+    "(https://h2020charisma.github.io/spectrastream/) for the complete "
+    "workflow."
+)
 
+# Instrument first: a calibration can only be derived for — and later applied
+# from — an optical path, so the route to a calibrated export starts here.
+# The plain conversion floor (no profile needed) is named on its own card.
 left, middle, right = st.columns(3)
 with left:
     with st.container(border=True):
-        st.markdown("**1 · Apply & export**")
+        st.markdown("**1 · Set up an instrument**")
         st.caption(
-            "Drop in a spectrum, apply a saved calibration to it if you have "
-            "one, and download NeXus."
-        )
-        st.page_link(
-            "app_pages/convert.py",
-            label="Apply and export",
-            icon=":material/upload_file:",
-        )
-with middle:
-    with st.container(border=True):
-        st.markdown("**2 · Describe**")
-        st.caption(
-            "Record an instrument and its optical paths. They stay in this "
-            "browser and enrich every file you export."
+            "Describe the instrument and its optical paths first: the laser "
+            "wavelength and all calibrations are recorded on the path. "
+            "Definitions are stored in this browser and enrich every "
+            "exported file."
         )
         st.page_link(
             "app_pages/profiles.py",
             label="Set up an instrument",
             icon=":material/precision_manufacturing:",
         )
-with right:
+with middle:
     with st.container(border=True):
-        st.markdown("**3 · Derive calibration**")
+        st.markdown("**2 · Derive calibration**")
         st.caption(
-            "Derive a calibration from reference spectra and attach it to an "
-            "optical path for reuse."
+            "Derive a calibration from reference spectra and **save it to "
+            "the optical path**; Apply & export offers calibrations only "
+            "after they are saved."
         )
         st.page_link(
             "app_pages/calibrate.py",
             label="Derive a calibration",
             icon=":material/tune:",
         )
+with right:
+    with st.container(border=True):
+        st.markdown("**3 · Apply & export**")
+        st.caption(
+            "Upload a spectrum, apply a saved calibration where available, "
+            "and download NeXus. An instrument profile is not required for "
+            "an uncalibrated record."
+        )
+        st.page_link(
+            "app_pages/convert.py",
+            label="Apply and export",
+            icon=":material/upload_file:",
+        )
 
 st.subheader("What you need")
 st.markdown(
     """
-    - **Nothing at all** for the NeXus floor — just a spectrum file.
-    - **Reference measurements** if you want calibration. Which ones depends on
-      the protocol you pick: the CHARISMA route uses a neon lamp for the shape
-      of the wavenumber axis and a silicon wafer for its zero, and either can
-      stand alone.
-    - A **standard reference material** measurement if you also want relative
-      intensity calibration.
+    - **A spectrum file, its x-axis units and the laser wavelength** are
+      sufficient for a valid NeXus record; nothing else is required.
+    - **An instrument with an optical path** (recording its laser
+      wavelength) must exist before a calibration can be derived or
+      applied — a calibration belongs to a path, never to the instrument.
+    - **Reference measurements** for the calibration protocol chosen: the
+      CHARISMA route uses a neon lamp for the shape of the wavenumber axis
+      and a silicon wafer for its zero; either can stand alone.
+    - A **standard reference material** measurement for relative intensity
+      calibration.
     """
 )
 
@@ -76,13 +95,17 @@ with st.expander("About this alpha", icon=":material/info:"):
         """
         SpectraStream is a demonstrator for FAIR analytical data built on
         [ramanchada2](https://github.com/h2020charisma/ramanchada2) and the
-        [CHARISMA](https://www.h2020charisma.eu/) calibration protocols. It is
-        not a batch tool — for that, use ramanchada2 directly or
-        [Oranchada](https://github.com/h2020charisma/oranchada).
+        [CHARISMA](https://www.h2020charisma.eu/) calibration protocols. It
+        is not intended for batch processing; use
+        [ramanchada2](https://github.com/h2020charisma/ramanchada2) or
+        [Oranchada](https://github.com/h2020charisma/oranchada) directly for
+        that purpose.
 
-        Instrument profiles are stored **in your browser**, not on the server.
-        Clearing site data removes them, so export anything you want to keep.
+        Instrument profiles are stored **in your browser**, not on the
+        server. Clearing site data removes them; export a backup of anything
+        you wish to retain.
 
+        - [User guide](https://h2020charisma.github.io/spectrastream/)
         - [Report a bug](https://github.com/h2020charisma/spectrastream/issues)
         - [Discussions](https://github.com/h2020charisma/spectrastream/discussions)
         """

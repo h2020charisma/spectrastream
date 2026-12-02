@@ -33,9 +33,9 @@ state = get_state()
 
 if not state.storage_persistent:
     st.warning(
-        "This browser is blocking local storage (private browsing, or a "
-        "privacy setting). Profiles will work for this session but will be "
-        "lost when you close the tab — use **Export** to keep them.",
+        "This browser is blocking local storage (private browsing or a "
+        "privacy setting). Profiles will function for this session but are "
+        "lost when the tab closes. Use **Export profiles** to retain them.",
         icon=":material/warning:",
     )
 
@@ -71,8 +71,8 @@ def edit_profile(profile: InstrumentProfile | None):
             return
         if creating and state.library.at_instrument_capacity():
             st.error(
-                f"Local storage holds at most {MAX_INSTRUMENTS} instruments — "
-                "export or remove one first.",
+                f"Local storage holds at most {MAX_INSTRUMENTS} "
+                f"instruments; export or remove one first.",
                 icon=":material/error:",
             )
             return
@@ -152,8 +152,8 @@ def edit_optical_path(profile: InstrumentProfile, path: OpticalPath | None):
             return
         if creating and profile.at_path_capacity():
             st.error(
-                f"An instrument holds at most {MAX_OPTICAL_PATHS} optical paths "
-                "locally — remove one first.",
+                f"An instrument holds at most {MAX_OPTICAL_PATHS} optical "
+                f"paths locally; remove one first.",
                 icon=":material/error:",
             )
             return
@@ -200,16 +200,16 @@ header.button(
 )
 if at_instrument_cap:
     st.caption(
-        f":material/cloud_upload: {MAX_INSTRUMENTS} instruments is the local "
-        "limit. Export one you no longer need — or, soon, sync to a server to "
-        "keep more."
+        f":material/cloud_upload: {MAX_INSTRUMENTS} instruments is the "
+        "local limit. Export one that is no longer needed, then remove it "
+        "to make room."
     )
 
 if not state.library.profiles:
     st.info(
-        "No instruments yet. You do not need one to convert a spectrum — an "
-        "instrument just records metadata for the file, and gives optical "
-        "paths and their calibrations somewhere to live.",
+        "No instruments yet. An instrument is not required to convert a "
+        "spectrum; it records file metadata and provides storage for "
+        "optical paths and their calibrations.",
         icon=":material/precision_manufacturing:",
     )
 
@@ -223,8 +223,8 @@ for profile in state.library.profiles:
 
         if not profile.optical_paths:
             st.caption(
-                ":orange[No optical path recorded — needed to export NeXus "
-                "and to calibrate.]"
+                ":orange[No optical path recorded — required for NeXus "
+                "export and calibration.]"
             )
 
         for path in profile.optical_paths:
@@ -326,8 +326,9 @@ for profile in state.library.profiles:
 
 st.subheader("Backup")
 st.caption(
-    "Profiles live in this browser only. Clearing site data removes them, and "
-    "they do not follow you to another machine — export to keep a copy."
+    "Profiles are stored in this browser only. Clearing site data removes "
+    "them, and they are not transferred to other machines. Export a backup "
+    "to retain them."
 )
 
 backup = st.container(horizontal=True)
@@ -343,7 +344,7 @@ backup.download_button(
 imported = st.file_uploader(
     "Import profiles",
     type=["json"],
-    help="Merges into what is already here. Profiles with the same id are replaced.",
+    help="Merges with the existing library. Profiles with a matching id are replaced.",
 )
 if imported is not None:
     try:

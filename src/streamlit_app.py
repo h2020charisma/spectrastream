@@ -62,7 +62,8 @@ page = st.navigation(pages, position="top")
 
 st.title(f"{page.icon} {page.title}")
 st.warning(
-    "Alpha — results are indicative. Check anything you intend to publish.",
+    "Alpha software — results are indicative. Verify any results intended "
+    "for publication.",
     icon=":material/science:",
 )
 
