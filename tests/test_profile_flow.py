@@ -149,13 +149,30 @@ def test_units_are_asked_alongside_the_uploader():
 
 
 def test_removing_the_file_clears_the_spectrum(target_spectrum):
-    """A cleared uploader must clear the plot and the downloads with it.
+    """A user-pressed removal must clear the plot and the downloads with it.
 
-    Leaving the previous spectrum on screen showed a chart and offered a NeXus
-    export for a file the user had just removed. This also means the page can
-    no longer be driven by seeding state.target, which is why the wavelength
-    behaviour is covered by test_units_flow instead.
+    The uploader also reads blank after a page switch, so it is the uploader's
+    on_change flag that gives "no file" its meaning. Setting that flag here is
+    exactly what pressing the "x" does.
     """
+    at = AppTest.from_file(APP)
+    _answer_browser(at, text=None)
+    at.run(timeout=60)
+
+    state = _state(at)
+    state.target = target_spectrum
+    state.uploaded_cleared = True
+
+    page = _goto(at, "src/app_pages/convert.py")
+    assert not page.exception
+    assert _state(page).target is None, "the removed spectrum was kept"
+    assert not page.download_button, "downloads offered for a removed file"
+
+
+def test_navigation_keeps_the_loaded_spectrum(target_spectrum):
+    """The reported confusion: visit Derive calibration, come back, the page is
+    empty. Streamlit resets the uploader on a page switch, and that reset was
+    read as a removal -- throwing away the one thing the user had uploaded."""
     at = AppTest.from_file(APP)
     _answer_browser(at, text=None)
     at.run(timeout=60)
@@ -165,8 +182,10 @@ def test_removing_the_file_clears_the_spectrum(target_spectrum):
 
     page = _goto(at, "src/app_pages/convert.py")
     assert not page.exception
-    assert _state(page).target is None, "the removed spectrum was kept"
-    assert not page.download_button, "downloads offered for a removed file"
+    assert _state(page).target is not None, "a page switch discarded the spectrum"
+    assert any("loaded earlier in this session" in c.value for c in page.caption), (
+        "a retained spectrum must name itself"
+    )
 
 
 def test_no_success_banner_when_the_nexus_record_could_not_be_written(target_spectrum):

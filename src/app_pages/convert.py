@@ -32,7 +32,7 @@ from spectrastream.cwa import (
     export_x_files,
     x_calibration_model,
 )
-from spectrastream.ingest import IngestError, load_spectrum
+from spectrastream.ingest import SUPPORTED_FORMATS, IngestError, load_spectrum
 from spectrastream.nexus import missing_minimum, nexus_filename, spectrum_to_nexus
 from spectrastream.preprocess import (
     BASELINE_METHODS,
@@ -46,11 +46,31 @@ from ui.state import get_state
 
 state = get_state()
 
+_FORMATS = ", ".join(f".{f}" for f in SUPPORTED_FORMATS)
+
+_UPLOAD_KEY = "target_file"
+
+
+def _on_upload_change() -> None:
+    """Record a user-initiated removal of the file.
+
+    Streamlit resets the uploader when the user navigates away and back, and
+    a reset looks exactly like a removal by value alone. The callback runs on
+    user interaction only, so this flag is what tells the two apart: a real
+    removal must clear the spectrum, a page switch must not.
+    """
+    session = get_state()
+    if not st.session_state[_UPLOAD_KEY]:
+        session.uploaded_cleared = True
+
+
 upload_row = st.columns([2, 1])
 uploaded = upload_row[0].file_uploader(
     "Spectrum file",
     accept_multiple_files=False,
-    help="Any format ramanchada2 can read: .spc, .txt, .csv, .wdf, .cha and more.",
+    key=_UPLOAD_KEY,
+    on_change=_on_upload_change,
+    help=f"Any format ramanchada2 can read: {_FORMATS}.",
 )
 
 # Asked here, not further down: nothing in a bare data file says whether its x
@@ -68,12 +88,17 @@ state.acquisition.units = upload_row[1].selectbox(
 )
 
 if uploaded is None:
-    # Removing the file removes the spectrum: leaving the old one on screen
-    # would show a plot and offer downloads for a file no longer chosen.
-    state.target = None
-    state.guessed_fields = set()
-    state.guessed_laser_wl_nm = None
+    # Blank means one of two things: the user removed the file (which fires
+    # the callback above), or they navigated away and Streamlit reset the
+    # widget. Only the first asks us to forget the spectrum -- discarding it
+    # on a page switch turned a visit to Derive calibration into lost work.
+    if state.uploaded_cleared:
+        state.target = None
+        state.guessed_fields = set()
+        state.guessed_laser_wl_nm = None
+        state.uploaded_cleared = False
 else:
+    state.uploaded_cleared = False
     payload = uploaded.getvalue()
     already = state.target
     if already is None or files_changed([payload], [already]):
@@ -104,17 +129,39 @@ st.info(
     icon=":material/bolt:",
 )
 
+# A fit on the Derive page is only usable here once it has been saved to the
+# optical path. Visitors who derived one and switched pages hit exactly this
+# dead end — an empty picker and no calibrated export — so name it and the way
+# out the moment they arrive, before the waiting-for-a-file stop.
+if state.draft.fitted is not None and not state.draft.saved:
+    st.warning(
+        "A calibration was just derived on the **Derive calibration** page "
+        "but not yet saved — this page can only apply calibrations saved to "
+        "an optical path. Finish there with **Save to optical path**, then "
+        "choose it above.",
+        icon=":material/save:",
+    )
+
 target = state.target
 
 if target is None:
     st.caption(
-        "Waiting for a file. Beyond it you need only the x axis units and the "
-        "laser wavelength."
+        f"Waiting for a file. Accepted formats: {_FORMATS}. "
+        "Beyond the file you need only the x axis units and the laser "
+        "wavelength."
     )
     st.stop()
 
 
 # --- what was loaded -------------------------------------------------------
+
+if uploaded is None:
+    # The uploader resets on navigation; say what is on screen so a retained
+    # spectrum is never mistaken for a stale artifact of the last visit.
+    st.caption(
+        f"Showing **{target.filename}**, loaded earlier in this session. "
+        "Upload a file to replace it."
+    )
 
 low, high = target.x_range
 meta_cols = st.columns(4)

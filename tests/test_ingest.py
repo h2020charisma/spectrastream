@@ -1,6 +1,11 @@
 import pytest
 
-from spectrastream.ingest import IngestError, load_spectrum
+from spectrastream.ingest import SUPPORTED_FORMATS, IngestError, load_spectrum
+
+
+def test_supported_formats_cover_the_formats_the_app_relies_on():
+    """The list advertised in the UI must contain what the tests read."""
+    assert {"spc", "txt", "csv", "cha"} <= set(SUPPORTED_FORMATS)
 
 
 def test_loads_a_text_spectrum(neon_spectrum):

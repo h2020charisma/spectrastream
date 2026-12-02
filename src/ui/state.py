@@ -62,6 +62,9 @@ class CalibrationDraft:
     #: What merging and preprocessing actually did, per slot.
     provenance: dict[str, list[str]] = field(default_factory=dict)
     fitted: FittedCalibration | None = None
+    #: Whether the fitted result was saved to its optical path. Until it is,
+    #: Apply & export cannot offer it -- that page applies saved records only.
+    saved: bool = False
     #: Which optical path `fitted` was derived for -- its wavelength and
     #: instrument context came from whichever path was active at fit time.
     derived_optical_path_id: str | None = None
@@ -70,6 +73,7 @@ class CalibrationDraft:
 
     def clear_result(self) -> None:
         self.fitted = None
+        self.saved = False
         self.derived_optical_path_id = None
         self.error = None
         self.detail = None
@@ -140,6 +144,10 @@ class AppState:
     #: off the path, so this is the more meaningful selection of the two.
     active_optical_path_id: str | None = None
     target: LoadedSpectrum | None = None
+    #: Set when the user removes the file from the uploader (its on_change
+    #: fires on interaction but NOT when a page switch resets the widget), so
+    #: the two look-alikes can be told apart and navigation keeps the spectrum.
+    uploaded_cleared: bool = False
     #: How the target spectrum was measured. Persists across page switches so
     #: a user does not retype it after wandering off to edit a profile.
     acquisition: Acquisition = field(default_factory=Acquisition)

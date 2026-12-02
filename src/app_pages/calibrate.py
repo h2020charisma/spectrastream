@@ -235,7 +235,14 @@ with st.expander("Diagnostics", icon=":material/query_stats:"):
 
 # --- save -------------------------------------------------------------------
 
+# The step visitors miss: a fit stays a draft until it is saved to the path,
+# and Apply & export only offers saved calibrations. Say so before the form,
+# not after a confused page switch.
 st.subheader("Save to optical path")
+st.caption(
+    f"A calibration is only usable from **Apply & export** once saved here "
+    f"— it will then be offered for **{profile.name} · {optical_path.op_id}**."
+)
 with st.form("save_calibration"):
     default_label = f"{recipe.label} · {len(optical_path.calibrations) + 1}"
     label = st.text_input("Label", value=default_label)
@@ -271,6 +278,7 @@ if saved:
     optical_path.add_calibration(record)
     profile.add_optical_path(optical_path)
     state.library.upsert(profile)
+    draft.saved = True
     st.toast(
         f"Saved to {profile.name} · {optical_path.op_id}",
         icon=":material/check_circle:",

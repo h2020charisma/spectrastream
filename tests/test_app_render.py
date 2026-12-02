@@ -54,6 +54,33 @@ def test_convert_page_invites_an_upload_before_anything_else():
     assert at.file_uploader, "the uploader is the entry point to the whole app"
 
 
+def test_convert_page_shows_the_supported_formats():
+    """Users ask which extensions work; the page must answer without a hover."""
+    at = AppTest.from_file("src/app_pages/convert.py")
+    at.run(timeout=60)
+    text = " ".join(c.value for c in at.caption)
+    for extension in (".spc", ".txt", ".csv", ".cha"):
+        assert extension in text
+
+
+def test_convert_page_points_at_an_unsaved_draft_calibration():
+    """A fit is only applicable once saved to the optical path. Visitors who
+    derived one and switched pages found an empty picker with no explanation."""
+    at = AppTest.from_file("src/app_pages/convert.py")
+    at.run(timeout=60)
+    state = at.session_state["spectrastream"]
+    state.draft.fitted = object()
+    state.draft.saved = False
+    at.run(timeout=60)
+    assert any(
+        "save" in w.value.lower() and "derive" in w.value.lower() for w in at.warning
+    )
+
+    state.draft.saved = True
+    at.run(timeout=60)
+    assert not any("not yet saved" in w.value for w in at.warning)
+
+
 def _seed_library(at, profile):
     at.run(timeout=60)
     state = at.session_state["spectrastream"]

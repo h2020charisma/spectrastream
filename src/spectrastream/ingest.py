@@ -7,11 +7,12 @@ open). Here the handle is closed before parsing and removed in a ``finally``.
 """
 
 import hashlib
+import inspect
 import os
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, get_args, get_origin
 
 import ramanchada2 as rc2
 from ramanchada2.spectrum import Spectrum
@@ -19,6 +20,30 @@ from ramanchada2.spectrum import Spectrum
 
 class IngestError(ValueError):
     """The uploaded file could not be parsed as a spectrum."""
+
+
+def _declared_filetypes() -> tuple[str, ...]:
+    """Extensions the ramanchada2 reader accepts, taken from its own signature.
+
+    Read from the dependency rather than listed here: a hardcoded copy drifts
+    the moment ramanchada2 gains a reader, and the UI would advertise (or
+    omit) formats the app cannot actually read.
+    """
+    annotation = (
+        inspect.signature(Spectrum.from_local_file).parameters["filetype"].annotation
+    )
+    members = get_args(annotation) or (annotation,)
+    for member in members:
+        if get_origin(member) is Literal:
+            return tuple(str(value) for value in get_args(member))
+    raise RuntimeError(
+        "ramanchada2's from_local_file no longer declares its filetypes as a "
+        "Literal; update SUPPORTED_FORMATS to read them another way."
+    )
+
+
+#: Upload formats offered in the UI. Derived at import, see _declared_filetypes.
+SUPPORTED_FORMATS: tuple[str, ...] = _declared_filetypes()
 
 
 @dataclass
