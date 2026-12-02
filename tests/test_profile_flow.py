@@ -9,9 +9,15 @@ simulates what the component reports back -- which is the code path that makes
 the difference between the library surviving a rerun and being clobbered.
 """
 
+import hashlib
+from io import BytesIO
+from unittest.mock import patch
+
+import h5py
+from streamlit.delta_generator import DeltaGenerator
 from streamlit.testing.v1 import AppTest
 
-from spectrastream.profiles import InstrumentProfile, OpticalPath
+from spectrastream.profiles import InstrumentProfile, OpticalPath, SourceFile
 from ui.localstore import COMPONENT_KEY
 
 APP = "src/streamlit_app.py"
@@ -148,44 +154,120 @@ def test_units_are_asked_alongside_the_uploader():
     assert len(page.selectbox) == 1, "nothing else should be asked before a file"
 
 
-def test_removing_the_file_clears_the_spectrum(target_spectrum):
-    """A user-pressed removal must clear the plot and the downloads with it.
-
-    The uploader also reads blank after a page switch, so it is the uploader's
-    on_change flag that gives "no file" its meaning. Setting that flag here is
-    exactly what pressing the "x" does.
-    """
-    at = AppTest.from_file(APP)
-    _answer_browser(at, text=None)
-    at.run(timeout=60)
-
-    state = _state(at)
-    state.target = target_spectrum
-    state.uploaded_cleared = True
-
-    page = _goto(at, "src/app_pages/convert.py")
-    assert not page.exception
-    assert _state(page).target is None, "the removed spectrum was kept"
-    assert not page.download_button, "downloads offered for a removed file"
+def _wavelength(at):
+    return next(w for w in at.number_input if w.label == "Laser wavelength (nm)")
 
 
-def test_navigation_keeps_the_loaded_spectrum(target_spectrum):
-    """The reported confusion: visit Derive calibration, come back, the page is
-    empty. Streamlit resets the uploader on a page switch, and that reset was
-    read as a removal -- throwing away the one thing the user had uploaded."""
-    at = AppTest.from_file(APP)
-    _answer_browser(at, text=None)
-    at.run(timeout=60)
+def test_removing_the_file_clears_the_spectrum(silicon_path):
+    at = _answer_browser(AppTest.from_file(APP, default_timeout=60)).run()
+    at.switch_page("app_pages/convert.py").run()
+    data = silicon_path.read_bytes()
+    at.file_uploader[0].upload(silicon_path.name, data).run()
+    _wavelength(at).set_value(633.0).run()
+    at.file_uploader[0].clear().run()
+    assert not at.exception
+    assert _state(at).target is None
+    assert not at.download_button
 
-    state = _state(at)
-    state.target = target_spectrum
+    at.file_uploader[0].upload(silicon_path.name, data).run()
+    assert _wavelength(at).value == 0.0
 
-    page = _goto(at, "src/app_pages/convert.py")
-    assert not page.exception
-    assert _state(page).target is not None, "a page switch discarded the spectrum"
-    assert any("loaded earlier in this session" in c.value for c in page.caption), (
-        "a retained spectrum must name itself"
-    )
+
+def test_renamed_sample_exports_under_its_current_name_after_navigation(silicon_path):
+    at = _answer_browser(AppTest.from_file(APP, default_timeout=60)).run()
+    at.switch_page("app_pages/convert.py").run()
+    data = silicon_path.read_bytes()
+    at.file_uploader[0].upload(silicon_path.name, data).run()
+    _wavelength(at).set_value(633.0).run()
+    at.switch_page("app_pages/home.py").run()
+    at.switch_page("app_pages/convert.py").run()
+    assert any("loaded earlier in this session" in c.value for c in at.caption)
+    assert _wavelength(at).value == 633.0
+
+    # AppTest exposes button labels. Capture the actual files offered as well.
+    with patch.object(
+        DeltaGenerator,
+        "download_button",
+        autospec=True,
+        side_effect=DeltaGenerator.download_button,
+    ) as buttons:
+        at.file_uploader[0].upload("renamed.csv", data).run()
+    assert not at.exception
+    downloads = {call.args[1]: call.kwargs for call in buttons.call_args_list}
+    assert downloads["Download CSV"]["file_name"] == "renamed.csv"
+    nexus = downloads["Download NeXus"]
+    assert nexus["file_name"] == "renamed.nxs"
+    with h5py.File(BytesIO(nexus["data"])) as root:
+        entry = next(iter(root.values()))
+        assert entry["parameters/source_file"].asstr()[()] == "renamed.csv"
+
+    # A new measurement can arrive under the same name.
+    replacement = b"100,15\n200,16\n300,17\n"
+    at.file_uploader[0].set_value(("renamed.csv", replacement, "text/csv")).run()
+    assert _wavelength(at).value == 0.0
+    # The extension selects the parser, even when the bytes match the last file.
+    at.file_uploader[0].set_value(("renamed.unknown", replacement, "text/plain")).run()
+    assert any("renamed.unknown" in error.value for error in at.error)
+    assert not at.download_button
+
+
+def test_path_wavelength_takes_precedence_without_replacing_sample_edit(
+    neon_path, silicon_path
+):
+    at = _answer_browser(AppTest.from_file(APP, default_timeout=60)).run()
+    profile = InstrumentProfile(name="Lab rig")
+    profile.add_optical_path(OpticalPath(op_id="OP1", laser_wl_nm=532))
+    _state(at).library.upsert(profile)
+    unmeasured = InstrumentProfile(name="Unmeasured rig")
+    unmeasured.add_optical_path(OpticalPath(op_id="OP1"))
+    _state(at).library.upsert(unmeasured)
+    at.switch_page("app_pages/convert.py").run()
+    at.file_uploader[0].upload(neon_path.name, neon_path.read_bytes()).run()
+    _wavelength(at).set_value(633.0).run()
+    at.switch_page("app_pages/home.py").run()
+    at.switch_page("app_pages/convert.py").run()
+    assert _wavelength(at).value == 633.0
+
+    def profile_picker():
+        return next(
+            w for w in at.selectbox if w.label == "Instrument profile (optional)"
+        )
+
+    profile_picker().select(profile.id).run()
+    assert _wavelength(at).disabled and _wavelength(at).value == 532.0
+    profile_picker().select(unmeasured.id).run()
+    assert _wavelength(at).value == 633.0
+    at.file_uploader[0].upload(silicon_path.name, silicon_path.read_bytes()).run()
+    assert _wavelength(at).value == 0.0
+    assert "Download NeXus" not in [b.label for b in at.download_button]
+
+
+def test_save_after_navigation_records_the_references_used_to_fit(
+    neon_path, silicon_path
+):
+    at = _answer_browser(AppTest.from_file(APP, default_timeout=60)).run()
+    profile = InstrumentProfile(name="Lab rig")
+    profile.add_optical_path(OpticalPath(op_id="OP1", laser_wl_nm=532))
+    _state(at).library.upsert(profile)
+    at.switch_page("app_pages/calibrate.py").run()
+
+    expected = []
+    for slot, path in (("neon", neon_path), ("si", silicon_path)):
+        data = path.read_bytes()
+        at.file_uploader(key=f"slot_rc2.ne_si_{slot}").upload(path.name, data).run()
+        expected.append(
+            SourceFile(
+                slot=slot, filename=path.name, sha256=hashlib.sha256(data).hexdigest()
+            )
+        )
+    next(b for b in at.button if b.label == "Derive calibration").click().run()
+    at.switch_page("app_pages/convert.py").run()
+    assert any("not yet saved" in w.value for w in at.warning)
+    at.switch_page("app_pages/calibrate.py").run()
+    next(b for b in at.button if b.label.startswith("Save to Lab rig")).click().run()
+    assert not at.exception
+    (record,) = _state(at).active_optical_path.calibrations
+    assert record.sources == expected
 
 
 def test_no_success_banner_when_the_nexus_record_could_not_be_written(target_spectrum):

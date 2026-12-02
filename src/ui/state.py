@@ -16,7 +16,12 @@ from spectrastream.acquisition import Acquisition
 from spectrastream.calibration.engines.base import FittedCalibration
 from spectrastream.ingest import LoadedSpectrum
 from spectrastream.preprocess import PreprocessStep
-from spectrastream.profiles import InstrumentProfile, OpticalPath, ProfileLibrary
+from spectrastream.profiles import (
+    InstrumentProfile,
+    OpticalPath,
+    ProfileLibrary,
+    SourceFile,
+)
 
 STATE_KEY = "spectrastream"
 
@@ -62,6 +67,8 @@ class CalibrationDraft:
     #: What merging and preprocessing actually did, per slot.
     provenance: dict[str, list[str]] = field(default_factory=dict)
     fitted: FittedCalibration | None = None
+    #: Reference files used for this fit. The upload widgets can reset before Save.
+    fitted_sources: list[SourceFile] = field(default_factory=list)
     #: Whether the fitted result was saved to its optical path. Until it is,
     #: Apply & export cannot offer it -- that page applies saved records only.
     saved: bool = False
@@ -73,6 +80,7 @@ class CalibrationDraft:
 
     def clear_result(self) -> None:
         self.fitted = None
+        self.fitted_sources = []
         self.saved = False
         self.derived_optical_path_id = None
         self.error = None
@@ -124,9 +132,13 @@ class CalibrationDraft:
                 groups.setdefault(entry.units, []).append(sid)
         return groups
 
-    def source_files(self) -> list[tuple[str, LoadedSpectrum]]:
+    def source_files(self) -> list[SourceFile]:
+        """Snapshot the provenance of the spectra supplied to the engine."""
         return [
-            (sid, item) for sid, entry in self.slots.items() for item in entry.loaded
+            SourceFile(slot=sid, filename=item.filename, sha256=item.sha256)
+            for sid, entry in self.slots.items()
+            if entry.merged is not None
+            for item in entry.loaded
         ]
 
 
@@ -154,7 +166,8 @@ class AppState:
     #: Fields prefilled from the uploaded file's own header, so the UI can say
     #: which values it guessed rather than presenting them as the user's.
     guessed_fields: set[str] = field(default_factory=set)
-    guessed_laser_wl_nm: float | None = None
+    #: Header suggestion or manual edit for the target, independent of the path.
+    target_laser_wl_nm: float | None = None
     #: Preprocessing chosen for the target spectrum. The same operations the
     #: reference spectra get -- a sample needs cropping and baseline removal
     #: for the same reasons a reference does.

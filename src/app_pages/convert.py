@@ -15,6 +15,8 @@ spectrum described here carries the same facts as one described for a
 round-robin.
 """
 
+from pathlib import Path
+
 import pandas as pd
 import streamlit as st
 from ramanchada2.io.output.write_csv import write_csv as io_write_csv
@@ -95,13 +97,17 @@ if uploaded is None:
     if state.uploaded_cleared:
         state.target = None
         state.guessed_fields = set()
-        state.guessed_laser_wl_nm = None
+        state.target_laser_wl_nm = None
         state.uploaded_cleared = False
 else:
     state.uploaded_cleared = False
     payload = uploaded.getvalue()
     already = state.target
-    if already is None or files_changed([payload], [already]):
+    if (
+        already is None
+        or Path(uploaded.name).suffix.lower() != f".{already.filetype}"
+        or files_changed([payload], [already])
+    ):
         try:
             state.target = load_spectrum(payload, uploaded.name)
         except IngestError as err:
@@ -119,7 +125,10 @@ else:
             state.guessed_fields = set(fields) | (
                 {"laser_wl_nm"} if guessed_wl else set()
             )
-            state.guessed_laser_wl_nm = guessed_wl
+            state.target_laser_wl_nm = guessed_wl
+    else:
+        # A renamed copy can reuse the parsed spectrum and its measurement edits.
+        already.filename = uploaded.name
 
 st.info(
     "**A spectrum file is sufficient to export NeXus.** Any format "
@@ -232,6 +241,7 @@ current = state.active_profile_id if state.active_profile_id in options else Non
 
 selected = st.selectbox(
     "Instrument profile (optional)",
+    key="target_profile",
     options=options,
     index=options.index(current),
     format_func=lambda pid: (
@@ -425,7 +435,7 @@ core[0].text_input(
 # property of the path, not the instrument. Otherwise fall back to what the
 # file claimed, and let the user override.
 path_wl = optical_path.laser_wl_nm if optical_path else None
-prefill_wl = path_wl if path_wl is not None else state.guessed_laser_wl_nm
+prefill_wl = path_wl if path_wl is not None else state.target_laser_wl_nm
 laser_wl = core[1].number_input(
     "Laser wavelength (nm)",
     value=float(prefill_wl) if prefill_wl else 0.0,
@@ -436,7 +446,11 @@ laser_wl = core[1].number_input(
         "it says. Record it on the optical path to stop retyping it."
     ),
     disabled=path_wl is not None,
+    # A new sample must not inherit the previous sample's widget value.
+    key=f"target_wl_{target.filetype}_{target.sha256}" if path_wl is None else None,
 )
+if path_wl is None:
+    state.target_laser_wl_nm = laser_wl or None
 acq.sample = (
     core[2].text_input("Sample", value=acq.sample or "", placeholder="e.g. polystyrene")
     or None
