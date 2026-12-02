@@ -183,8 +183,9 @@ def _peak_controls(
                 value=old_should_fit,
                 key=f"fit_{recipe.id}_{step.id}",
                 help=(
-                    "Fit a profile to each candidate for a sub-pixel position "
-                    "instead of taking it as found. Slower."
+                    "Fit a profile to each candidate for a sub-pixel "
+                    "position instead of using the detected position. "
+                    "This increases run time."
                 ),
             )
             scope["should_fit"] = _tracked(draft, old_should_fit, new_should_fit)
@@ -267,7 +268,7 @@ def _try_peaks(
     """
     entry = draft.slots.get(slot.id)
     if entry is None or entry.merged is None:
-        st.caption("Upload a spectrum to try peak finding.")
+        st.caption("Upload a spectrum to preview peak finding.")
         return
 
     find_kw, coeff, _ = _peak_settings(recipe, draft, slot.id)
@@ -293,7 +294,7 @@ def _try_peaks(
 
     _, found, error = run_peaks(working, find_kw, coeff, profile, should_fit=False)
     if error:
-        st.error(f"Peak finding fails here: {error}", icon=":material/error:")
+        st.error(f"Peak finding failed: {error}", icon=":material/error:")
         hint = explain_error(Exception(error))
         if hint:
             st.caption(hint)
@@ -317,7 +318,7 @@ def _try_peaks(
         "Fit these peaks",
         key=f"try_{recipe.id}_{slot.id}",
         icon=":material/play_arrow:",
-        help="Fitting every candidate is slow — seconds to minutes.",
+        help="Fitting all candidates is time-consuming (seconds to minutes).",
     ):
         with st.spinner(f"Fitting {len(found)} peaks…"):
             table, _, fit_error = run_peaks(
@@ -332,7 +333,7 @@ def _try_peaks(
     table, fit_error, _ = trial
 
     if fit_error:
-        st.error(f"Fitting fails: {fit_error}", icon=":material/error:")
+        st.error(f"Peak fitting failed: {fit_error}", icon=":material/error:")
         hint = explain_error(Exception(fit_error))
         if hint:
             st.caption(hint)

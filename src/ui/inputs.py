@@ -160,7 +160,7 @@ def _peak_ui(entry: SlotInput, profiles, key: str) -> tuple[dict, float, str]:
                 entry.merged, find_kw, coeff, profile, should_fit=False
             )
             if error:
-                st.error(f"Peak finding fails: {error}", icon=":material/error:")
+                st.error(f"Peak finding failed: {error}", icon=":material/error:")
             else:
                 st.caption(f"**{len(found)} peaks found** with these settings.")
                 show_spectrum(
@@ -226,7 +226,9 @@ def reference_input(
         with st.expander(
             f"{len(entry.loaded)} acquisitions — exposures", icon=":material/layers:"
         ):
-            st.caption("Different exposure times are HDR-merged; equal ones averaged.")
+            st.caption(
+                "Different exposure times are HDR-merged; equal exposures are averaged."
+            )
             for i, item in enumerate(entry.loaded):
                 row = st.columns([2, 1])
                 row[0].caption(item.filename)

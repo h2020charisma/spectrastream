@@ -40,9 +40,8 @@ profile = state.active_profile
 
 if not state.library.profiles:
     st.info(
-        "A calibration belongs to an **optical path**, so it needs one to "
-        "attach to. Create an instrument on the Instruments page — a name is "
-        "enough to start.",
+        "A calibration attaches to an **optical path**. Create an "
+        "instrument on the Instruments page; a name is sufficient to begin.",
         icon=":material/precision_manufacturing:",
     )
     st.stop()
@@ -63,9 +62,9 @@ profile = state.active_profile
 
 if not profile.optical_paths:
     st.warning(
-        f"**{profile.name}** has no optical path yet. Add one on the "
-        "Instruments page — the wavelength and optics a calibration depends on "
-        "live there, not on the instrument.",
+        f"**{profile.name}** has no optical path. Add one on the "
+        "Instruments page: the wavelength and optics on which a calibration "
+        "depends are recorded there, not on the instrument.",
         icon=":material/warning:",
     )
     st.stop()
@@ -91,9 +90,9 @@ draft.invalidate_if_stale(optical_path.id)
 
 if optical_path.laser_wl_nm is None:
     st.warning(
-        f"Optical path **{optical_path.op_id}** has no laser wavelength. Most "
-        "protocols need one to look up reference lines — add it on the "
-        "Instruments page.",
+        f"Optical path **{optical_path.op_id}** has no laser wavelength. "
+        "Most protocols require one to resolve reference line positions. "
+        "Add it on the Instruments page.",
         icon=":material/warning:",
     )
 
@@ -176,7 +175,7 @@ if st.button(
 
 if missing:
     names = ", ".join(recipe.slot(s).label for s in missing)
-    st.caption(f"Waiting for: {names}")
+    st.caption(f"Awaiting input: {names}")
 
 if draft.error:
     st.error(draft.error, icon=":material/error:")
@@ -240,8 +239,8 @@ with st.expander("Diagnostics", icon=":material/query_stats:"):
 # not after a confused page switch.
 st.subheader("Save to optical path")
 st.caption(
-    f"A calibration is only usable from **Apply & export** once saved here "
-    f"— it will then be offered for **{profile.name} · {optical_path.op_id}**."
+    f"Once saved, the calibration becomes available on **Apply & export** "
+    f"for **{profile.name} · {optical_path.op_id}**."
 )
 with st.form("save_calibration"):
     default_label = f"{recipe.label} · {len(optical_path.calibrations) + 1}"

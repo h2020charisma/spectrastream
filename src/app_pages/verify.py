@@ -101,9 +101,9 @@ saved = _saved_calibrations()
 
 if draft_fitted is None and not saved:
     st.info(
-        "Nothing to verify yet. Derive a calibration on the **Derive calibration** "
-        "page — or save one to an instrument — then come back to check its quality "
-        "and resolution.",
+        "Nothing to verify. Derive a calibration on the **Derive "
+        "calibration** page, or save one to an optical path, and return "
+        "to check its quality and resolution.",
         icon=":material/fact_check:",
     )
     st.stop()
@@ -218,8 +218,8 @@ if describe is not None:
 
 st.subheader("Verify against a reference")
 st.caption(
-    "Measure a material with certified line positions, and see how far its peaks "
-    "sit from those positions before and after the calibration is applied."
+    "Measure a material with certified line positions to compare peak "
+    "deviations before and after the calibration is applied."
 )
 
 # Acetaminophen (APAP): the CHARISMA/VAMAS P6 *held-out* material — not one of
@@ -243,8 +243,9 @@ if material == "custom":
         "Certified lines",
         value=ACETAMINOPHEN_LINES,
         help=(
-            "One 'position:intensity' per line (intensity optional). Defaults to "
-            "acetaminophen, the P6 held-out material — edit or replace it."
+            "One 'position:intensity' per line (intensity optional). "
+            "Defaults to acetaminophen, the P6 held-out material. Edit or "
+            "replace as required."
         ),
         height=160,
     )
@@ -304,9 +305,8 @@ match_method = st.selectbox(
 if verify_spe is not None and verify_units == "pixel":
     st.error(
         "Verification needs a Raman-shift or wavelength axis to crop and "
-        "match against certified positions — detector pixel positions have "
-        "no established conversion to either. Choose the correct axis units "
-        "above.",
+        "match against certified positions; detector-pixel positions have "
+        "no established conversion. Select the correct axis units above.",
         icon=":material/error:",
     )
 
@@ -393,8 +393,8 @@ if result is not None and verify_spe is not None:
         )
     elif result.improved is False:
         st.warning(
-            "These peaks did not get closer to their certified positions — worth a "
-            "look at the crop, units, and which material this is.",
+            "These peaks did not move closer to their certified positions. "
+            "Review the crop, the declared units, and the selected material.",
             icon=":material/warning:",
         )
 
@@ -446,9 +446,9 @@ if intensity is not None and verify_spe is not None:
     st.subheader("Relative intensity")
     if not intensity.intensity_corrected:
         st.caption(
-            "This calibration has no intensity (y) correction, so the measured "
-            "relative intensities are shown against the reference but should not "
-            "be expected to move."
+            "This calibration has no intensity (y) correction, so the "
+            "measured relative intensities are shown against the "
+            "reference; they are not expected to change."
         )
     cols = st.columns(3)
     ib, ia = intensity.mean_before, intensity.mean_after
