@@ -4,6 +4,7 @@ from spectrastream.ingest import SUPPORTED_FORMATS
 from ui.state import get_state
 
 state = get_state()
+GUIDE_URL = "https://github.com/h2020charisma/spectrastream/blob/main/USER_GUIDE.md"
 
 st.subheader("Any spectrum in, FAIR data out")
 st.markdown(
@@ -19,9 +20,7 @@ st.caption(
     "Accepted spectrum formats: " + ", ".join(f".{f}" for f in SUPPORTED_FORMATS) + "."
 )
 st.markdown(
-    "New users should consult the [User guide]"
-    "(https://h2020charisma.github.io/spectrastream/) for the complete "
-    "workflow."
+    f"New users should consult the [User guide]({GUIDE_URL}) for the complete workflow."
 )
 
 # Instrument first: a calibration can only be derived for — and later applied
@@ -92,7 +91,7 @@ if state.library.profiles:
 
 with st.expander("About this alpha", icon=":material/info:"):
     st.markdown(
-        """
+        f"""
         SpectraStream is a demonstrator for FAIR analytical data built on
         [ramanchada2](https://github.com/h2020charisma/ramanchada2) and the
         [CHARISMA](https://www.h2020charisma.eu/) calibration protocols. It
@@ -105,7 +104,7 @@ with st.expander("About this alpha", icon=":material/info:"):
         server. Clearing site data removes them; export a backup of anything
         you wish to retain.
 
-        - [User guide](https://h2020charisma.github.io/spectrastream/)
+        - [User guide]({GUIDE_URL})
         - [Report a bug](https://github.com/h2020charisma/spectrastream/issues)
         - [Discussions](https://github.com/h2020charisma/spectrastream/discussions)
         """
