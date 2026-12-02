@@ -27,6 +27,13 @@ def neon_path():
 
 
 @pytest.fixture(scope="session")
+def silicon_path():
+    if not SILICON_532.exists():  # pragma: no cover
+        pytest.skip(f"fixture not available: {SILICON_532.name}")
+    return SILICON_532
+
+
+@pytest.fixture(scope="session")
 def neon_spectrum():
     return _load(NEON_532)
 

@@ -20,7 +20,7 @@ from spectrastream.calibration import (
     engine_for_recipe,
     get_recipe,
 )
-from spectrastream.profiles import CalibrationRecord, SourceFile
+from spectrastream.profiles import CalibrationRecord
 from ui import profile_store
 from ui.charts import show_spectrum
 from ui.recipe_form import (
@@ -159,16 +159,15 @@ if st.button(
         input_units=draft.input_units(),
     )
     with st.status("Deriving calibration…", expanded=False) as status:
+        draft.clear_result()
         try:
             draft.fitted = engine.fit(
                 recipe, draft.engine_inputs(), context, params=draft.params
             )
             draft.derived_optical_path_id = optical_path.id
-            draft.error = None
-            draft.detail = None
+            draft.fitted_sources = draft.source_files()
             status.update(label="Calibration derived", state="complete")
         except CalibrationError as err:
-            draft.fitted = None
             draft.error = str(err)
             draft.detail = getattr(err, "detail", None)
             status.update(label="Could not derive a calibration", state="error")
@@ -258,10 +257,7 @@ if saved:
         recipe_id=recipe.id,
         engine_id=fitted.engine_id,
         laser_wl_nm=optical_path.laser_wl_nm,
-        sources=[
-            SourceFile(slot=sid, filename=item.filename, sha256=item.sha256)
-            for sid, item in draft.source_files()
-        ],
+        sources=draft.fitted_sources,
         model=fitted.to_dict(),
         steps=[
             {
